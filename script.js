@@ -104,13 +104,64 @@ function adicionarGasto(e) {
     var parcelado = document.getElementById('parceladoCheck').checked;
     if (!nome || isNaN(valor) || valor <= 0 || !categoria) { mostrarToast('Preencha todos os campos.', 'warning'); return; }
 
-    var gasto = { nome: nome, valor: valor, categoria: categoria, parcelado: false, totalParcelas: 0, parcelaAtual: 0, id: Date.now() };
-
     if (parcelado) {
         var tP = parseInt(document.getElementById('totalParcelas').value);
         var pA = parseInt(document.getElementById('parcelaAtual').value);
         if (isNaN(tP) || tP < 2) { mostrarToast('Total de parcelas deve ser pelo menos 2.', 'warning'); return; }
         if (isNaN(pA) || pA < 1 || pA > tP) { mostrarToast('Parcela atual deve ser entre 1 e ' + tP + '.', 'warning'); return; }
+    }
+
+    // Verificar se já existe gasto com o mesmo nome (ignorando maiúsculas/minúsculas)
+    var nomeLower = nome.toLowerCase();
+    var existenteIndex = -1;
+    for (var i = 0; i < dados.gastos.length; i++) {
+        if (dados.gastos[i].nome.toLowerCase() === nomeLower) {
+            existenteIndex = i;
+            break;
+        }
+    }
+
+    if (existenteIndex >= 0) {
+        // Atualizar gasto existente em vez de criar duplicado
+        var existente = dados.gastos[existenteIndex];
+        existente.valor += valor;
+        existente.categoria = categoria;
+
+        if (parcelado) {
+            if (!existente.parcelado) {
+                existente.parcelado = true;
+                existente.totalParcelas = tP;
+                existente.parcelaAtual = pA;
+            } else {
+                existente.totalParcelas = Math.max(existente.totalParcelas, tP);
+                if (existente.parcelaAtual < existente.totalParcelas) {
+                    existente.parcelaAtual++;
+                }
+            }
+        } else if (existente.parcelado && existente.parcelaAtual < existente.totalParcelas) {
+            existente.parcelaAtual++;
+        }
+
+        document.getElementById('gastoForm').reset();
+        document.getElementById('parceladoFields').classList.remove('visible');
+        document.getElementById('parcelaAjuda').style.display = 'none';
+        document.getElementById('gastoNome').focus();
+        salvarNoStorage();
+        renderTudo();
+
+        var tg = calcularTotalGasto();
+        if (tg > dados.salario) {
+            mostrarToast('"' + nome + '" atualizado - ' + formatarMoeda(tg - dados.salario) + ' acima do salario!', 'danger');
+        } else {
+            mostrarToast('"' + nome + '" atualizado para ' + formatarMoeda(existente.valor), 'success');
+        }
+        return;
+    }
+
+    // Criar novo gasto
+    var gasto = { nome: nome, valor: valor, categoria: categoria, parcelado: false, totalParcelas: 0, parcelaAtual: 0, id: Date.now() };
+
+    if (parcelado) {
         gasto.parcelado = true;
         gasto.totalParcelas = tP;
         gasto.parcelaAtual = pA;
@@ -124,8 +175,8 @@ function adicionarGasto(e) {
     salvarNoStorage();
     renderTudo();
 
-    var tg = calcularTotalGasto();
-    if (tg > dados.salario) { mostrarToast('Gastos ultrapassaram o salario em ' + formatarMoeda(tg - dados.salario) + '!', 'danger'); }
+    var tg2 = calcularTotalGasto();
+    if (tg2 > dados.salario) { mostrarToast('Gastos ultrapassaram o salario em ' + formatarMoeda(tg2 - dados.salario) + '!', 'danger'); }
     else { mostrarToast(gasto.parcelado ? '"' + nome + '" - Parcela ' + gasto.parcelaAtual + '/' + gasto.totalParcelas : '"' + nome + '" adicionado!', 'success'); }
 }
 
@@ -213,7 +264,20 @@ function avancarParcela(index) {
 }
 
 function calcularTotalGasto() { return getDadosMes(mesAtual).gastos.reduce(function(s, g) { return s + g.valor; }, 0); }
-function calcularCategorias() { var r = { Fixos: 0, Lazer: 0, Investimentos: 0 }; getDadosMes(mesAtual).gastos.forEach(function(g) { if (r.hasOwnProperty(g.categoria)) r[g.categoria] += g.valor; }); return r; }
+
+function calcularCategorias() {
+    var r = { Fixos: 0, Lazer: 0, Investimentos: 0 };
+    getDadosMes(mesAtual).gastos.forEach(function(g) { if (r.hasOwnProperty(g.categoria)) r[g.categoria] += g.valor; });
+    return r;
+}
+
+function calcularInvestimentos() {
+    return getDadosMes(mesAtual).gastos.reduce(function(s, g) { return s + (g.categoria === 'Investimentos' ? g.valor : 0); }, 0);
+}
+
+function calcularGastosReais() {
+    return getDadosMes(mesAtual).gastos.reduce(function(s, g) { return s + (g.categoria !== 'Investimentos' ? g.valor : 0); }, 0);
+}
 
 function renderTudo() { renderMesNav(); renderSalario(); renderResumo(); renderLista(); renderGrafico(); renderSidebarCategorias(); renderAlerta(); renderNoSalarioPrompt(); }
 
@@ -225,22 +289,72 @@ function renderSalario() {
 }
 
 function renderResumo() {
-    var dados = getDadosMes(mesAtual), sal = dados.salario, tg = calcularTotalGasto(), resto = sal - tg;
+    var dados = getDadosMes(mesAtual), sal = dados.salario;
+    var tg = calcularTotalGasto();
+    var investidos = calcularInvestimentos();
+    var gastosReais = calcularGastosReais();
+    var resto = sal - gastosReais;
+
     document.getElementById('rcSalario').textContent = sal > 0 ? formatarMoeda(sal) : 'R$ 0,00';
     document.getElementById('rcGasto').textContent = formatarMoeda(tg);
     document.getElementById('rcGastoSub').textContent = dados.gastos.length + ' gasto' + (dados.gastos.length !== 1 ? 's' : '');
+
     var re = document.getElementById('rcResto'), rs = document.getElementById('rcRestoSub');
     if (sal > 0) {
         re.textContent = formatarMoeda(Math.abs(resto));
-        if (resto < 0) { re.className = 'rc-value negative'; rs.textContent = 'Excedido em ' + formatarMoeda(Math.abs(resto)); rs.style.color = 'var(--danger)'; }
-        else { re.className = 'rc-value positive'; rs.textContent = ((tg / sal) * 100).toFixed(1) + '% do salario'; rs.style.color = 'var(--muted)'; }
-    } else { re.textContent = 'R$ 0,00'; re.className = 'rc-value'; rs.textContent = '--'; rs.style.color = 'var(--muted)'; }
+        if (resto < 0) {
+            re.className = 'rc-value negative';
+            rs.textContent = 'Excedido em ' + formatarMoeda(Math.abs(resto));
+            rs.style.color = 'var(--danger)';
+        } else {
+            re.className = 'rc-value positive';
+            var pctUsado = ((gastosReais / sal) * 100).toFixed(1);
+            rs.textContent = pctUsado + '% do salario';
+            rs.style.color = 'var(--muted)';
+            if (investidos > 0) {
+                rs.textContent += ' | Investido: ' + formatarMoeda(investidos);
+            }
+        }
+    } else {
+        re.textContent = 'R$ 0,00';
+        re.className = 'rc-value';
+        rs.textContent = '--';
+        rs.style.color = 'var(--muted)';
+    }
+
     var se = document.getElementById('rcStatus'), ss = document.getElementById('rcStatusSub');
-    if (sal <= 0) { se.textContent = '--'; se.style.color = 'var(--muted)'; ss.textContent = 'Defina um salario'; }
-    else if (tg === 0) { se.textContent = 'Sem gastos'; se.style.color = 'var(--primary)'; ss.textContent = 'Adicione seus gastos'; }
-    else if (resto < 0) { se.textContent = 'Critico'; se.style.color = 'var(--danger)'; ss.textContent = 'Gastos acima do salario'; }
-    else if (tg > sal * 0.8) { se.textContent = 'Atencao'; se.style.color = 'var(--warning)'; ss.textContent = 'Mais de 80% do salario'; }
-    else { se.textContent = 'Saudavel'; se.style.color = 'var(--primary)'; ss.textContent = 'Dentro do planejado'; }
+    if (sal <= 0) {
+        se.textContent = '--';
+        se.style.color = 'var(--muted)';
+        ss.textContent = 'Defina um salario';
+    } else if (tg === 0) {
+        se.textContent = 'Sem gastos';
+        se.style.color = 'var(--primary)';
+        ss.textContent = 'Adicione seus gastos';
+    } else if (gastosReais > sal) {
+        se.textContent = 'Critico';
+        se.style.color = 'var(--danger)';
+        ss.textContent = 'Gastos reais acima do salario';
+    } else if (tg > sal && investidos > 0) {
+        se.textContent = 'Saldo baixo';
+        se.style.color = 'var(--warning)';
+        ss.textContent = 'Investido: ' + formatarMoeda(investidos);
+    } else if (gastosReais > sal * 0.8) {
+        se.textContent = 'Atencao';
+        se.style.color = 'var(--warning)';
+        ss.textContent = 'Mais de 80% do salario';
+        if (investidos > 0) {
+            ss.textContent += ' | Investido: ' + formatarMoeda(investidos);
+        }
+    } else if (investidos > 0) {
+        se.textContent = 'Saudavel';
+        se.style.color = 'var(--primary)';
+        ss.textContent = 'Investido: ' + formatarMoeda(investidos);
+    } else {
+        se.textContent = 'Saudavel';
+        se.style.color = 'var(--primary)';
+        ss.textContent = 'Dentro do planejado';
+    }
 }
 
 function renderLista() {
@@ -342,9 +456,12 @@ function renderSidebarCategorias() {
 }
 
 function renderAlerta() {
-    var dados = getDadosMes(mesAtual), a = document.getElementById('alertaSalario'), tg = calcularTotalGasto();
-    if (dados.salario > 0 && tg > dados.salario) { document.getElementById('alertaSalarioMsg').textContent = 'Voce esta ' + formatarMoeda(tg - dados.salario) + ' acima do limite.'; a.classList.add('visible'); }
-    else { a.classList.remove('visible'); }
+    var dados = getDadosMes(mesAtual), a = document.getElementById('alertaSalario');
+    var gastosReais = calcularGastosReais();
+    if (dados.salario > 0 && gastosReais > dados.salario) {
+        document.getElementById('alertaSalarioMsg').textContent = 'Voce esta ' + formatarMoeda(gastosReais - dados.salario) + ' acima do limite (sem contar investimentos).';
+        a.classList.add('visible');
+    } else { a.classList.remove('visible'); }
 }
 
 function renderNoSalarioPrompt() {

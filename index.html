@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinControl - Dashboard Financeiro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="dark">
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-logo">
+                <div class="logo-icon"><i class="fas fa-leaf"></i></div>
+                <div>
+                    <h1>FinControl</h1>
+                    <p>Dashboard financeiro</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="sidebar-label">Salario do mes</div>
+            <div class="salario-input-wrap">
+                <input type="number" id="salarioInput" placeholder="R$ 0,00" min="0" step="0.01">
+                <button class="btn-salario" onclick="definirSalario()">OK</button>
+            </div>
+            <div class="salario-display" id="salarioDisplay">
+                <small>Salario definido</small>
+                <span id="salarioValor">R$ 0,00</span>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="sidebar-label">Categorias</div>
+            <div class="cat-bar-item">
+                <div class="cat-bar-header">
+                    <span class="cat-name"><i style="background:rgba(34,197,94,0.15);color:var(--fixos);"><i class="fas fa-home"></i></i> Fixos</span>
+                    <span class="cat-pct" id="sidebarPctFixos">0%</span>
+                </div>
+                <div class="cat-bar-track"><div class="cat-bar-fill fixos" id="sidebarBarFixos"></div></div>
+            </div>
+            <div class="cat-bar-item">
+                <div class="cat-bar-header">
+                    <span class="cat-name"><i style="background:rgba(245,158,11,0.15);color:var(--lazer);"><i class="fas fa-gamepad"></i></i> Lazer</span>
+                    <span class="cat-pct" id="sidebarPctLazer">0%</span>
+                </div>
+                <div class="cat-bar-track"><div class="cat-bar-fill lazer" id="sidebarBarLazer"></div></div>
+            </div>
+            <div class="cat-bar-item">
+                <div class="cat-bar-header">
+                    <span class="cat-name"><i style="background:rgba(6,182,212,0.15);color:var(--investimentos);"><i class="fas fa-chart-line"></i></i> Invest.</span>
+                    <span class="cat-pct" id="sidebarPctInvest">0%</span>
+                </div>
+                <div class="cat-bar-track"><div class="cat-bar-fill investimentos" id="sidebarBarInvest"></div></div>
+            </div>
+        </div>
+
+        <div class="theme-toggle-wrap">
+            <label class="theme-toggle">
+                <input type="checkbox" id="themeToggle" onchange="alternarTema()">
+                <div class="theme-track"></div>
+                <span class="theme-label" id="themeLabel">Modo claro</span>
+            </label>
+        </div>
+    </aside>
+
+    <main class="main">
+        <div class="mobile-header">
+            <button class="btn-menu" onclick="toggleSidebar()" aria-label="Abrir menu"><i class="fas fa-bars"></i></button>
+            <h2>FinControl</h2>
+        </div>
+
+        <div class="mes-nav">
+            <button class="mes-nav-btn" onclick="mesAnterior()" id="btnMesAnterior" aria-label="Mes anterior"><i class="fas fa-chevron-left"></i></button>
+            <div class="mes-nav-info">
+                <h2 id="mesTitulo">Junho 2025</h2>
+                <span class="mes-badge" id="mesBadge"><i class="fas fa-circle" style="font-size:5px;"></i> Mes atual</span>
+            </div>
+            <button class="mes-nav-btn" onclick="mesProximo()" id="btnMesProximo" aria-label="Proximo mes"><i class="fas fa-chevron-right"></i></button>
+            <button class="btn-mes-atual escondido" onclick="irParaMesAtual()" id="btnMesAtual">
+                <i class="fas fa-calendar-day" style="margin-right:3px;"></i> Hoje
+            </button>
+        </div>
+
+        <div class="no-salario-prompt" id="noSalarioPrompt">
+            <i class="fas fa-wallet"></i>
+            <h3>Defina seu salario deste mes</h3>
+            <p>Utilize o campo na barra lateral para informar quanto voce ganhou.</p>
+        </div>
+
+        <div class="alerta-salario" id="alertaSalario">
+            <i class="fas fa-exclamation-triangle"></i>
+            <div class="alerta-text">
+                <strong>Atencao: gastos ultrapassaram o salario!</strong>
+                <span id="alertaSalarioMsg">Voce esta R$ 0,00 acima do limite.</span>
+            </div>
+        </div>
+
+        <div class="resumo-grid">
+            <div class="resumo-card salario-card">
+                <div class="rc-icon"><i class="fas fa-wallet"></i></div>
+                <div class="rc-label">Salario</div>
+                <div class="rc-value" id="rcSalario">R$ 0,00</div>
+            </div>
+            <div class="resumo-card gasto-card">
+                <div class="rc-icon"><i class="fas fa-arrow-trend-down"></i></div>
+                <div class="rc-label">Total Gasto</div>
+                <div class="rc-value" id="rcGasto">R$ 0,00</div>
+                <div class="rc-sub" id="rcGastoSub">0 gastos</div>
+            </div>
+            <div class="resumo-card resto-card">
+                <div class="rc-icon"><i class="fas fa-piggy-bank"></i></div>
+                <div class="rc-label">Restante</div>
+                <div class="rc-value" id="rcResto">R$ 0,00</div>
+                <div class="rc-sub" id="rcRestoSub">--</div>
+            </div>
+            <div class="resumo-card status-card">
+                <div class="rc-icon"><i class="fas fa-shield-halved"></i></div>
+                <div class="rc-label">Status</div>
+                <div class="rc-value" id="rcStatus" style="font-size:14px;">--</div>
+                <div class="rc-sub" id="rcStatusSub">Defina um salario</div>
+            </div>
+        </div>
+
+        <div class="content-grid">
+            <div style="display:flex;flex-direction:column;gap:14px;">
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-plus-circle"></i> Adicionar Gasto</h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="gastoForm" onsubmit="adicionarGasto(event)">
+                            <div class="form-group">
+                                <label for="gastoNome">Nome do Gasto</label>
+                                <input type="text" id="gastoNome" placeholder="Ex: Aluguel, Celular..." required>
+                            </div>
+                            <div class="form-group">
+                                <label for="gastoValor">Valor (R$)</label>
+                                <input type="number" id="gastoValor" placeholder="0,00" min="0.01" step="0.01" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="gastoCategoria">Categoria</label>
+                                <select id="gastoCategoria" required>
+                                    <option value="">Selecione...</option>
+                                    <option value="Fixos">Fixos</option>
+                                    <option value="Lazer">Lazer</option>
+                                    <option value="Investimentos">Investimentos</option>
+                                </select>
+                            </div>
+                            <label class="parcelado-toggle">
+                                <input type="checkbox" id="parceladoCheck" onchange="toggleParcelado()">
+                                <div class="toggle-track"></div>
+                                <span class="toggle-label">Parcelado?</span>
+                            </label>
+                            <div class="parcelado-fields" id="parceladoFields">
+                                <div class="form-group">
+                                    <label for="totalParcelas">Total parcelas</label>
+                                    <input type="number" id="totalParcelas" placeholder="12" min="2" max="120">
+                                </div>
+                                <div class="form-group">
+                                    <label for="parcelaAtual">Parcela atual</label>
+                                    <input type="number" id="parcelaAtual" placeholder="1" min="1" max="120" value="1">
+                                </div>
+                            </div>
+                            <div class="parcela-ajuda" id="parcelaAjuda" style="display:none;">
+                                <i class="fas fa-info-circle"></i>
+                                O valor informado sera de <strong>cada parcela</strong>. Total calculado automaticamente.
+                            </div>
+                            <button type="submit" class="btn-adicionar" style="margin-top:14px;">
+                                <i class="fas fa-plus"></i> Adicionar Gasto
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-list-check"></i> Gastos Registrados</h3>
+                        <span style="font-size:11px;color:var(--muted);font-weight:600;" id="listaCount">0 itens</span>
+                    </div>
+                    <div class="lista-gastos" id="listaGastos">
+                        <div class="gasto-empty" id="gastoEmpty">
+                            <i class="fas fa-receipt"></i>
+                            <p>Nenhum gasto registrado</p>
+                            <span>Adicione seu primeiro gasto acima</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:14px;">
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-chart-pie"></i> Distribuicao de Gastos</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-wrap" id="chartWrap">
+                            <div class="chart-empty" id="chartEmpty">
+                                <i class="fas fa-chart-pie"></i>
+                                <p>Adicione gastos para ver o grafico</p>
+                            </div>
+                            <div class="chart-container" id="chartContainer" style="display:none;">
+                                <canvas id="gastosChart"></canvas>
+                            </div>
+                            <div class="chart-pct-legend" id="chartLegend" style="display:none;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="modal-overlay" id="editModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-pen-to-square" style="color:var(--info);"></i> Editar Gasto</h3>
+                <button class="btn-close-modal" onclick="fecharModal()" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="editNome">Nome do Gasto</label>
+                    <input type="text" id="editNome" required>
+                </div>
+                <div class="form-group">
+                    <label for="editValor">Valor da parcela (R$)</label>
+                    <input type="number" id="editValor" min="0.01" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label for="editCategoria">Categoria</label>
+                    <select id="editCategoria" required>
+                        <option value="Fixos">Fixos</option>
+                        <option value="Lazer">Lazer</option>
+                        <option value="Investimentos">Investimentos</option>
+                    </select>
+                </div>
+                <label class="parcelado-toggle">
+                    <input type="checkbox" id="editParceladoCheck" onchange="toggleEditParcelado()">
+                    <div class="toggle-track"></div>
+                    <span class="toggle-label">Parcelado?</span>
+                </label>
+                <div class="parcelado-fields" id="editParceladoFields">
+                    <div class="form-group">
+                        <label for="editTotalParcelas">Total parcelas</label>
+                        <input type="number" id="editTotalParcelas" min="2" max="120">
+                    </div>
+                    <div class="form-group">
+                        <label for="editParcelaAtual">Parcela atual</label>
+                        <input type="number" id="editParcelaAtual" min="1" max="120">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-modal btn-modal-cancel" onclick="fecharModal()">Cancelar</button>
+                <button class="btn-modal btn-modal-save" onclick="salvarEdicao()">Salvar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="script.js"></script>
+</body>
+</html>
